@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-16
+
+### Minor Changes
+
+- Let other plugins see a reply's decision cards: the discoverable `inline-decisions.v1.extract` RPC returns each card's title and options, and the reply with every card replaced by a one-line summary. Quick Actions uses it so its suggestion chips never repeat a card's choices.
+
 ## 0.2.0 - 2026-12-16
 
 - Side-by-side visual variant cards in `experimental_WideBlock` when 2+ options include Markdown images (`![alt](src)`), with a secure local `/media` proxy (workspace, thread storage, host paths, and hostless `bb-harness` threads) and `experimental_ImageLightbox` A↔B flick comparison (`Enter` selects, `Space` toggles).
