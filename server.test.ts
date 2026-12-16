@@ -2,7 +2,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it } from "vitest"
 import { createFakePluginHost, experimental_scanPublicSdkOnly, makeThreadResponse } from "@get-bb/plugin-sdk/testing"
-import { SUBMISSIONS_CHANGED_CHANNEL, rpcContract } from "./contract"
+import { SUBMISSIONS_CHANGED_CHANNEL, extractContract, rpcContract } from "./contract"
 import plugin from "./server"
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url))
@@ -142,6 +142,30 @@ describe("decisions backend", () => {
       })
     )
     expect(Object.keys(afterClear.submissions)).toEqual(["msg_1#decision#0"])
+  })
+
+  it("exposes the decision-card extract RPC for other plugins", async () => {
+    const harness = await setup()
+    const fence = "```"
+    const result = extractContract["inline-decisions.v1.extract"].output.parse(
+      await harness.behavior.callRpc("inline-decisions.v1.extract", {
+        markdown: ["Choose:", fence + "decision", "## Deploy", "- (*) A1: Now", "- ( ) A2: Tomorrow", fence].join("\n")
+      })
+    )
+    expect(result).toEqual({
+      text: "Choose:\n[Decision card: Deploy — pick one: A1: Now | A2: Tomorrow]",
+      decisions: [
+        {
+          badge: null,
+          title: "Deploy",
+          mode: "single",
+          options: [
+            { code: "A1", label: "Now" },
+            { code: "A2", label: "Tomorrow" }
+          ]
+        }
+      ]
+    })
   })
 
   it("cleans up stored receipts when a thread is deleted", async () => {

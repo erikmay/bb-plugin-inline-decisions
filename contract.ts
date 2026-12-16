@@ -1,5 +1,6 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk"
 import { z } from "zod"
+import { EXTRACT_RPC_METHOD, MAX_EXTRACT_CHARS } from "./lib/extract"
 export { SUBMISSIONS_CHANGED_CHANNEL } from "./lib/constants"
 
 export const selectionEntrySchema = z
@@ -74,5 +75,32 @@ export const rpcContract = defineRpcContract({
         removed: z.boolean()
       })
       .strict()
+  }
+})
+
+/**
+ * Discoverable RPC for other plugins (such as Quick Actions): the reply with its
+ * decision cards replaced by one-line summaries, and the cards' options.
+ */
+export const extractContract = defineRpcContract({
+  [EXTRACT_RPC_METHOD]: {
+    input: z.object({ markdown: z.string().max(MAX_EXTRACT_CHARS) }).strict(),
+    output: z
+      .object({
+        text: z.string(),
+        decisions: z.array(
+          z
+            .object({
+              badge: z.string().nullable(),
+              title: z.string(),
+              mode: z.enum(["single", "multi", "text"]),
+              options: z.array(z.object({ code: z.string().nullable(), label: z.string() }).strict())
+            })
+            .strict()
+        )
+      })
+      .strict(),
+    experimental_description:
+      "Find the inline decision cards in an agent reply. Returns the reply with each card replaced by a one-line [Decision card: …] summary, and each card's title and options, so a plugin can avoid offering the same choices again."
   }
 })

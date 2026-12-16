@@ -3,7 +3,15 @@
 // Persists answered decision receipts per thread/block in plugin SQLite so
 // settled cards survive reloads, timeline windowing, and multi-device views.
 import type { BbPluginApi } from "@get-bb/plugin-sdk"
-import { SUBMISSIONS_CHANGED_CHANNEL, rpcContract, selectionEntrySchema, type SelectionEntry, type SubmittedBlock } from "./contract"
+import {
+  SUBMISSIONS_CHANGED_CHANNEL,
+  extractContract,
+  rpcContract,
+  selectionEntrySchema,
+  type SelectionEntry,
+  type SubmittedBlock
+} from "./contract"
+import { EXTRACT_RPC_METHOD, extractDecisionBlocks } from "./lib/extract"
 import { createMediaRouteHandler } from "./lib/media-server"
 import { z } from "zod"
 
@@ -125,6 +133,17 @@ export default async function plugin(bb: BbPluginApi) {
       return { removed: result.changes > 0 }
     }
   })
+
+  // Other plugins (Quick Actions) find this through plugin RPC discovery, so
+  // they only see it while Inline Decisions is on and renders the cards.
+  bb.rpc.register(
+    extractContract,
+    { [EXTRACT_RPC_METHOD]: ({ markdown }) => extractDecisionBlocks(markdown) },
+    {
+      experimental_discoverable: true,
+      experimental_description: "Inline Decisions: find the decision cards in an agent reply."
+    }
+  )
 
   bb.http.route("GET", "/media", createMediaRouteHandler(bb), { auth: "local" })
 

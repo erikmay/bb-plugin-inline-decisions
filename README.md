@@ -13,6 +13,7 @@ When an agent presents several choices in a reply — inbox triage, release appr
 - **Multiple blocks, one reply:** separate blocks interleaved with prose — or several `##` headings inside one block — collect into a single staging bar above the thread composer with one-click `+N recommended`, direct Send, and ⌘/Ctrl-Queue during running turns.
 - **Custom answers as selectable cards:** typing a custom answer or note and pressing Enter (or clicking outside) turns it into a selectable option card you can toggle, edit, or remove.
 - **Persistent receipts:** submitted cards collapse into compact answered summaries (with thumbnails for visual choices) synced across devices and reloads, with an Edit action to revise later.
+- **Works with [Quick Actions](https://github.com/erikmay/bb-plugin-quick-actions):** its suggestion chips never repeat a card's choices. Other plugins can do the same through the discoverable `inline-decisions.v1.extract` RPC, which returns a reply's cards and the reply with each card replaced by a one-line summary.
 - **Agent skill included:** ships an `inline-decisions` skill so agents in any provider write short, scannable decision cards and visual comparisons automatically.
 
 ## Requirements
