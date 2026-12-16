@@ -1,38 +1,33 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import {
-  experimental_showErrorToast,
-  useComposer,
-  useRpc,
-  useSdk,
-} from "@get-bb/plugin-sdk/app";
-import type { rpcContract } from "../contract";
-import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
-import { formatChipLabel, formatDecisionsMessage } from "../lib/format";
-import { decisionsStore } from "../lib/store";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { experimental_showErrorToast, useComposer, useRpc, useSdk } from "@get-bb/plugin-sdk/app"
+import type { rpcContract } from "../contract"
+import { Icon } from "@/components/ui/icon"
+import { cn } from "@/lib/utils"
+import { formatChipLabel, formatDecisionsMessage } from "../lib/format"
+import { decisionsStore } from "../lib/store"
 
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform);
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform)
 
 /** Whether ⌘ (macOS) or Ctrl (elsewhere) is held down right now. */
 function useModifierHeld(): boolean {
-  const [held, setHeld] = useState(false);
+  const [held, setHeld] = useState(false)
   useEffect(() => {
     const update = (event: KeyboardEvent) => {
-      setHeld(IS_MAC ? event.metaKey : event.ctrlKey);
-    };
-    const reset = () => setHeld(false);
-    window.addEventListener("keydown", update, true);
-    window.addEventListener("keyup", update, true);
-    window.addEventListener("blur", reset);
-    document.addEventListener("visibilitychange", reset);
+      setHeld(IS_MAC ? event.metaKey : event.ctrlKey)
+    }
+    const reset = () => setHeld(false)
+    window.addEventListener("keydown", update, true)
+    window.addEventListener("keyup", update, true)
+    window.addEventListener("blur", reset)
+    document.addEventListener("visibilitychange", reset)
     return () => {
-      window.removeEventListener("keydown", update, true);
-      window.removeEventListener("keyup", update, true);
-      window.removeEventListener("blur", reset);
-      document.removeEventListener("visibilitychange", reset);
-    };
-  }, []);
-  return held;
+      window.removeEventListener("keydown", update, true)
+      window.removeEventListener("keyup", update, true)
+      window.removeEventListener("blur", reset)
+      document.removeEventListener("visibilitychange", reset)
+    }
+  }, [])
+  return held
 }
 
 /**
@@ -40,33 +35,29 @@ function useModifierHeld(): boolean {
  * the user has one or more unsent decisions staged across any blocks in the thread.
  */
 export function DecisionsBanner() {
-  const composer = useComposer();
-  const sdk = useSdk();
-  const rpc = useRpc<typeof rpcContract>();
-  const modifierHeld = useModifierHeld();
-  const [sending, setSending] = useState(false);
+  const composer = useComposer()
+  const sdk = useSdk()
+  const rpc = useRpc<typeof rpcContract>()
+  const modifierHeld = useModifierHeld()
+  const [sending, setSending] = useState(false)
 
-  const threadId = composer.scope.kind === "thread" ? composer.scope.threadId : null;
+  const threadId = composer.scope.kind === "thread" ? composer.scope.threadId : null
 
-  useSyncExternalStore(
-    decisionsStore.subscribe,
-    decisionsStore.getVersion,
-    decisionsStore.getVersion,
-  );
+  useSyncExternalStore(decisionsStore.subscribe, decisionsStore.getVersion, decisionsStore.getVersion)
 
-  const stagedItems = threadId ? decisionsStore.getStagedItems(threadId) : [];
+  const stagedItems = threadId ? decisionsStore.getStagedItems(threadId) : []
 
   const sendDecisions = useCallback(
     async (mode: "queue-if-active" | "steer-if-supported") => {
-      if (!threadId || sending) return;
-      const current = decisionsStore.getStagedItems(threadId);
-      if (current.length === 0) return;
+      if (!threadId || sending) return
+      const current = decisionsStore.getStagedItems(threadId)
+      if (current.length === 0) return
 
-      const text = formatDecisionsMessage(current);
-      const grouped = decisionsStore.groupStagedByBlock(threadId, current);
-      const selection = composer.selection;
+      const text = formatDecisionsMessage(current)
+      const grouped = decisionsStore.groupStagedByBlock(threadId, current)
+      const selection = composer.selection
 
-      setSending(true);
+      setSending(true)
       try {
         await sdk.threads.send({
           threadId,
@@ -75,49 +66,46 @@ export function DecisionsBanner() {
           ...(selection?.model ? { model: selection.model } : {}),
           ...(selection?.reasoningLevel ? { reasoningLevel: selection.reasoningLevel } : {}),
           ...(selection?.serviceTier ? { serviceTier: selection.serviceTier } : {}),
-          ...(selection?.permissionMode ? { permissionMode: selection.permissionMode } : {}),
-        } as Parameters<typeof sdk.threads.send>[0]);
+          ...(selection?.permissionMode ? { permissionMode: selection.permissionMode } : {})
+        } as Parameters<typeof sdk.threads.send>[0])
 
-        const optimisticAt = new Date().toISOString();
-        decisionsStore.applySubmitted(threadId, grouped, optimisticAt);
+        const optimisticAt = new Date().toISOString()
+        decisionsStore.applySubmitted(threadId, grouped, optimisticAt)
 
-        void rpc
-          .call("submissions_save", { threadId, blocks: grouped })
-          .catch(() => {});
+        void rpc.call("submissions_save", { threadId, blocks: grouped }).catch(() => {})
       } catch (error) {
         experimental_showErrorToast({
           error,
-          fallbackMessage: "Couldn't send decisions",
-        });
+          fallbackMessage: "Couldn't send decisions"
+        })
       } finally {
-        setSending(false);
+        setSending(false)
       }
     },
-    [composer, rpc, sdk, sending, threadId],
-  );
+    [composer, rpc, sdk, sending, threadId]
+  )
 
   // Allow ⌘Enter / Ctrl+Enter inside a decision card note field to send (or queue while running).
   useEffect(() => {
-    if (!threadId) return;
+    if (!threadId) return
     return decisionsStore.onSendRequested(threadId, () => {
-      void sendDecisions("queue-if-active");
-    });
-  }, [threadId, sendDecisions]);
+      void sendDecisions("queue-if-active")
+    })
+  }, [threadId, sendDecisions])
 
-  if (!threadId || stagedItems.length === 0) return null;
+  if (!threadId || stagedItems.length === 0) return null
 
-  const queueMode = composer.isRunning && modifierHeld;
-  const countSuffix = stagedItems.length > 1 ? ` ${stagedItems.length}` : "";
+  const queueMode = composer.isRunning && modifierHeld
+  const countSuffix = stagedItems.length > 1 ? ` ${stagedItems.length}` : ""
 
-  const { totalInScope, remainingRecommendedCount, scopeMessageIds } =
-    decisionsStore.getScopeStats(threadId, stagedItems);
+  const { totalInScope, remainingRecommendedCount, scopeMessageIds } = decisionsStore.getScopeStats(threadId, stagedItems)
 
   const countLabel =
     totalInScope > 1
       ? `${stagedItems.length} of ${totalInScope} decided`
       : stagedItems.length === 1
         ? "1 decision"
-        : `${stagedItems.length} decisions`;
+        : `${stagedItems.length} decisions`
 
   return (
     <div
@@ -133,7 +121,7 @@ export function DecisionsBanner() {
         </span>
 
         {stagedItems.map((item) => {
-          const chipLabel = formatChipLabel(item);
+          const chipLabel = formatChipLabel(item)
           return (
             <span
               key={`${item.blockKey}:${item.decision.id}`}
@@ -150,27 +138,19 @@ export function DecisionsBanner() {
               <button
                 type="button"
                 aria-label={`Remove ${chipLabel}`}
-                onClick={() =>
-                  decisionsStore.clearDecisionDraft(
-                    threadId,
-                    item.blockKey,
-                    item.decision.id,
-                  )
-                }
+                onClick={() => decisionsStore.clearDecisionDraft(threadId, item.blockKey, item.decision.id)}
                 className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <Icon name="X" className="size-3" aria-hidden />
               </button>
             </span>
-          );
+          )
         })}
 
         {remainingRecommendedCount > 0 ? (
           <button
             type="button"
-            onClick={() =>
-              decisionsStore.pickRecommendedForMessages(threadId, scopeMessageIds)
-            }
+            onClick={() => decisionsStore.pickRecommendedForMessages(threadId, scopeMessageIds)}
             className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium leading-none text-primary transition-colors hover:bg-primary/15"
           >
             <Icon name="Check" className="size-3 shrink-0" aria-hidden />
@@ -200,36 +180,18 @@ export function DecisionsBanner() {
                 : "Send decisions"
           }
           onClick={(event) => {
-            const shouldQueue =
-              composer.isRunning &&
-              (modifierHeld || (IS_MAC ? event.metaKey : event.ctrlKey));
-            const mode = composer.isRunning
-              ? shouldQueue
-                ? "queue-if-active"
-                : "steer-if-supported"
-              : "queue-if-active";
-            void sendDecisions(mode);
+            const shouldQueue = composer.isRunning && (modifierHeld || (IS_MAC ? event.metaKey : event.ctrlKey))
+            const mode = composer.isRunning ? (shouldQueue ? "queue-if-active" : "steer-if-supported") : "queue-if-active"
+            void sendDecisions(mode)
           }}
           className={cn(
-            "inline-flex min-h-7 items-center gap-1 rounded-lg bg-primary px-3 py-1 text-xs font-medium leading-none text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40",
+            "inline-flex min-h-7 items-center gap-1 rounded-lg bg-primary px-3 py-1 text-xs font-medium leading-none text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
           )}
         >
-          <Icon
-            name={queueMode ? "ListEnd" : "ArrowUp"}
-            className={cn("size-3.5 shrink-0", queueMode && "-scale-x-100")}
-            aria-hidden
-          />
-          <span>
-            {sending
-              ? queueMode
-                ? "Queueing…"
-                : "Sending…"
-              : queueMode
-                ? `Queue${countSuffix}`
-                : `Send${countSuffix}`}
-          </span>
+          <Icon name={queueMode ? "ListEnd" : "ArrowUp"} className={cn("size-3.5 shrink-0", queueMode && "-scale-x-100")} aria-hidden />
+          <span>{sending ? (queueMode ? "Queueing…" : "Sending…") : queueMode ? `Queue${countSuffix}` : `Send${countSuffix}`}</span>
         </button>
       </div>
     </div>
-  );
+  )
 }

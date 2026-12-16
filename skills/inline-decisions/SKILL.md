@@ -17,11 +17,11 @@ above the composer.
 ## Write fast-to-scan decisions
 
 - **Do not repeat options in prose** above or below the block — the card is already part of your reply.
-- **Keep labels short (2–5 words):** `Deploy now`, `Split hero`, `Archive email` — put rationale after ` — ` or in `+`/`-` lines, never inside the label.
+- **Keep labels short (2–5 words):** `Deploy now`, `Split hero`, `Archive email` — put rationale after `—` or in `+`/`-` lines, never inside the label.
 - **Offer 2–4 distinct choices:** contrast real alternatives; never add a filler "Other" option (every card has a built-in custom answer / note input).
 - **Keep context tight:** 1–2 short lines above options, or omit it when the heading says enough.
 - **Mark a default with `*`** whenever one option is clearly best; omit `*` on pure preference or visual calls.
-- **Never nest triple backticks (```` ``` ````)** inside a `decision` block — that closes the block early.
+- **Never nest triple backticks (` ``` `)** inside a `decision` block — that closes the block early.
 
 ## Core syntax
 

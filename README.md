@@ -64,10 +64,9 @@ Selections stay staged in a bar above the composer. Click **Send** to send the f
 
 ## Development
 
-    npm install
-    npm run typecheck
-    npm test
-    bb plugin build
+    pnpm install
+    pnpm check
+    pnpm build
     bb plugin install . --yes
 
 ## License
