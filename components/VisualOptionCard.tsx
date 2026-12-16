@@ -62,7 +62,6 @@ export function VisualOptionCard({
   isMulti,
   selected,
   dimmed,
-  emphasizeRecommended,
   interactive,
   touch,
   onToggle,
@@ -73,7 +72,6 @@ export function VisualOptionCard({
   isMulti: boolean;
   selected: boolean;
   dimmed: boolean;
-  emphasizeRecommended: boolean;
   interactive: boolean;
   touch: boolean;
   onToggle: () => void;
@@ -90,9 +88,7 @@ export function VisualOptionCard({
         "flex flex-col overflow-hidden rounded-xl border text-left transition-all",
         selected
           ? "border-primary/55 bg-primary/10 ring-1 ring-primary/20"
-          : emphasizeRecommended
-            ? "border-border/80 border-l-2 border-l-primary/55 bg-primary/[0.03] hover:border-border hover:bg-accent/50"
-            : "border-border/80 bg-background hover:border-border",
+          : "border-border/80 bg-background hover:border-border",
         dimmed && "opacity-55 hover:opacity-100",
       )}
     >

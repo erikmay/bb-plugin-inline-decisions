@@ -760,9 +760,6 @@ function DecisionSection({
                     isMulti={isMulti}
                     selected={selected}
                     dimmed={dimUnselected && !selected}
-                    emphasizeRecommended={
-                      option.recommended && !selected && !hasAnyStagedSelection
-                    }
                     interactive={interactive}
                     touch={touch}
                     onToggle={() =>
@@ -787,9 +784,6 @@ function DecisionSection({
                     isMulti={isMulti}
                     selected={selected}
                     dimmed={dimUnselected && !selected}
-                    emphasizeRecommended={
-                      option.recommended && !selected && !hasAnyStagedSelection
-                    }
                     interactive={interactive}
                     touch={touch}
                     onToggle={() =>
@@ -845,9 +839,6 @@ function DecisionSection({
                 isMulti={isMulti}
                 selected={selected}
                 dimmed={dimUnselected && !selected}
-                emphasizeRecommended={
-                  option.recommended && !selected && !hasAnyStagedSelection
-                }
                 interactive={interactive}
                 touch={touch}
                 onToggle={() =>
@@ -1131,7 +1122,6 @@ function OptionRow({
   isMulti,
   selected,
   dimmed,
-  emphasizeRecommended,
   interactive,
   touch,
   onToggle,
@@ -1142,7 +1132,6 @@ function OptionRow({
   isMulti: boolean;
   selected: boolean;
   dimmed: boolean;
-  emphasizeRecommended: boolean;
   interactive: boolean;
   touch: boolean;
   onToggle: () => void;
@@ -1174,11 +1163,9 @@ function OptionRow({
           : "cursor-default opacity-80",
         selected
           ? "border-primary/50 bg-primary/10 ring-1 ring-primary/15"
-          : emphasizeRecommended
-            ? "border-border/80 border-l-2 border-l-primary/55 bg-primary/[0.03] hover:border-border hover:bg-accent/60"
-            : interactive
-              ? "border-border/80 bg-background hover:border-border hover:bg-accent/60"
-              : "border-border/70 bg-background/60",
+          : interactive
+            ? "border-border/80 bg-background hover:border-border hover:bg-accent/60"
+            : "border-border/70 bg-background/60",
         dimmed && "opacity-55 hover:opacity-100",
       )}
     >
