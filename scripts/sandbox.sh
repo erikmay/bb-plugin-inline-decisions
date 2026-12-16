@@ -56,9 +56,52 @@ install_plugin() {
 
 seed() {
   local root="$DIR/demo-project" host project thread
-  mkdir -p "$root"
+  mkdir -p "$root/mockups"
+  cat >"$root/mockups/hero-split.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" rx="14" fill="#F8FAFC"/>
+  <rect x="24" y="20" width="592" height="36" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <circle cx="44" cy="38" r="6" fill="#0F172A"/>
+  <rect x="60" y="34" width="64" height="8" rx="4" fill="#CBD5E1"/>
+  <rect x="524" y="30" width="76" height="16" rx="6" fill="#0F172A"/>
+  <rect x="36" y="102" width="110" height="18" rx="9" fill="#DBEAFE"/>
+  <rect x="36" y="136" width="236" height="22" rx="6" fill="#0F172A"/>
+  <rect x="36" y="166" width="200" height="22" rx="6" fill="#0F172A"/>
+  <rect x="36" y="204" width="248" height="10" rx="5" fill="#94A3B8"/>
+  <rect x="36" y="222" width="210" height="10" rx="5" fill="#94A3B8"/>
+  <rect x="36" y="256" width="108" height="34" rx="8" fill="#2563EB"/>
+  <rect x="156" y="256" width="96" height="34" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <rect x="316" y="88" width="288" height="264" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="336" y="110" width="248" height="24" rx="6" fill="#F1F5F9"/>
+  <rect x="336" y="148" width="116" height="84" rx="8" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <rect x="468" y="148" width="116" height="84" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <rect x="336" y="248" width="248" height="84" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <rect x="352" y="266" width="140" height="10" rx="5" fill="#64748B"/>
+  <rect x="352" y="286" width="204" height="8" rx="4" fill="#CBD5E1"/>
+  <rect x="352" y="302" width="176" height="8" rx="4" fill="#CBD5E1"/>
+</svg>
+SVG
+  cat >"$root/mockups/hero-centered.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <rect width="640" height="400" rx="14" fill="#F8FAFC"/>
+  <rect x="24" y="20" width="592" height="36" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <circle cx="44" cy="38" r="6" fill="#0F172A"/>
+  <rect x="260" y="34" width="120" height="8" rx="4" fill="#CBD5E1"/>
+  <rect x="524" y="30" width="76" height="16" rx="6" fill="#0F172A"/>
+  <rect x="256" y="76" width="128" height="18" rx="9" fill="#DBEAFE"/>
+  <rect x="136" y="106" width="368" height="24" rx="6" fill="#0F172A"/>
+  <rect x="184" y="140" width="272" height="10" rx="5" fill="#94A3B8"/>
+  <rect x="208" y="164" width="108" height="32" rx="8" fill="#2563EB"/>
+  <rect x="328" y="164" width="104" height="32" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <rect x="64" y="216" width="512" height="160" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="84" y="236" width="472" height="22" rx="6" fill="#F1F5F9"/>
+  <rect x="84" y="272" width="148" height="84" rx="8" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <rect x="246" y="272" width="148" height="84" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <rect x="408" y="272" width="148" height="84" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+</svg>
+SVG
   host="$(server_host_id)"
-  project="$(sbb project create --name "Operations" --root "$root" --machine "$host" --json | json_field id)"
+  project="$(sbb project create --name "Product UI" --root "$root" --machine "$host" --json | json_field id)"
   {
     echo "Reply with verbatim copy of the exact Markdown between the BEGIN and END lines below (including the triple backtick code fences), nothing else, and do not use any tools."
     echo
@@ -68,10 +111,10 @@ seed() {
   } >"$DIR/demo-prompt.md"
   thread="$(sbb thread spawn --project "$project" --environment "$root" \
     --provider "${SANDBOX_PROVIDER:-claude-code}" --model "${SANDBOX_MODEL:-haiku}" \
-    --title "Morning inbox triage" --prompt-file "$DIR/demo-prompt.md" --json | json_field id)"
+    --title "Hero layout & migration" --prompt-file "$DIR/demo-prompt.md" --json | json_field id)"
   sbb thread wait "$thread" --timeout 180 >/dev/null
   sbb thread read "$thread" >/dev/null
-  if ! sbb thread output "$thread" | grep -q "Expiring domains"; then
+  if ! sbb thread output "$thread" | grep -q "Hero layout"; then
     echo "the demo reply does not match scripts/demo/reply.md; see thread $thread" >&2
     exit 1
   fi

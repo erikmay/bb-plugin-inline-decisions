@@ -171,6 +171,144 @@ describe("decisions backend", () => {
     expect(listed.submissions).toEqual({});
   });
 
+  it("serves local image files safely with confinement, magic-byte validation, SVG sandbox CSP, and ETag 304", async () => {
+    const PNG_BYTES = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const SVG_TEXT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>';
+    const readCalls: Array<Record<string, unknown>> = [];
+
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "inline-decisions",
+      sdk: {
+        threads: {
+          get: async ({ threadId }: { threadId: string }) => ({
+            ...makeThreadResponse({ id: threadId }),
+            environment:
+              threadId === "thr_hostless"
+                ? null
+                : { id: "env_1", hostId: "host_1", path: "/repo" },
+          }),
+          storageLocation: async ({ threadId }: { threadId: string }) => {
+            if (threadId === "thr_hostless") {
+              throw Object.assign(new Error("never_attached"), { status: 404, code: "never_attached" });
+            }
+            return { hostId: "host_1", storageRootPath: "/storage/thr_img" };
+          },
+          experimental_environments: {
+            list: async () => ({
+              environments: [{ environmentId: "env_linked", linkedAt: 1, origin: "attached" as const }],
+            }),
+          },
+        },
+        environments: {
+          get: async () => ({ id: "env_linked", hostId: "host_2", path: "/linked-repo" }),
+        },
+        files: {
+          read: async (args: { path: string; rootPath?: string; hostId?: string }) => {
+            readCalls.push(args);
+            if (args.path === "/repo/mockups/a.png") {
+              return {
+                path: args.path,
+                content: PNG_BYTES.toString("base64"),
+                contentEncoding: "base64" as const,
+                sha256: "abc123",
+                sizeBytes: PNG_BYTES.length,
+              };
+            }
+            if (args.path === "/storage/thr_img/chart.svg") {
+              return {
+                path: args.path,
+                content: SVG_TEXT,
+                contentEncoding: "utf8" as const,
+                sha256: "svg999",
+                sizeBytes: SVG_TEXT.length,
+              };
+            }
+            if (args.path === "/repo/mockups/fake.png") {
+              return {
+                path: args.path,
+                content: Buffer.from("SECRET_API_KEY=123").toString("base64"),
+                contentEncoding: "base64" as const,
+                sha256: "bad000",
+                sizeBytes: 18,
+              };
+            }
+            if (args.path === "/linked-repo/shot.png") {
+              return {
+                path: args.path,
+                content: PNG_BYTES.toString("base64"),
+                contentEncoding: "base64" as const,
+                sha256: "lnk456",
+                sizeBytes: PNG_BYTES.length,
+              };
+            }
+            throw Object.assign(new Error("ENOENT"), { status: 404 });
+          },
+        },
+      },
+    });
+    await plugin(bb);
+    disposers.push(() => harness.lifecycle.dispose());
+
+    // Valid workspace PNG -> 200 + ETag + nosniff + sandbox CSP.
+    const okRes = await harness.behavior.fetchHttp(
+      "GET",
+      "/media?threadId=thr_img&src=mockups/a.png",
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("content-type")).toBe("image/png");
+    expect(okRes.headers.get("etag")).toBe('"abc123"');
+    expect(okRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(okRes.headers.get("content-security-policy")).toContain("sandbox");
+    expect(readCalls[0]).toMatchObject({ hostId: "host_1", rootPath: "/repo", path: "/repo/mockups/a.png" });
+
+    // Matching If-None-Match -> 304 Not Modified.
+    const notMod = await harness.behavior.fetchHttp(
+      "GET",
+      "/media?threadId=thr_img&src=mockups/a.png",
+      { headers: { "if-none-match": '"abc123"' } },
+    );
+    expect(notMod.status).toBe(304);
+
+    // Valid thread-storage SVG -> 200 image/svg+xml.
+    const svgRes = await harness.behavior.fetchHttp(
+      "GET",
+      "/media?threadId=thr_img&src=thread-storage:chart.svg",
+    );
+    expect(svgRes.status).toBe(200);
+    expect(svgRes.headers.get("content-type")).toBe("image/svg+xml");
+
+    // Hostless bb-harness thread resolves workspace-relative path via linked environment.
+    const linkedRes = await harness.behavior.fetchHttp(
+      "GET",
+      "/media?threadId=thr_hostless&src=shot.png",
+    );
+    expect(linkedRes.status).toBe(200);
+    expect(readCalls.some((c) => c.hostId === "host_2" && c.rootPath === "/linked-repo")).toBe(true);
+
+    // Path traversal blocked before reading.
+    const traversal = await harness.behavior.fetchHttp(
+      "GET",
+      "/media?threadId=thr_img&src=../../etc/secret.png",
+    );
+    expect(traversal.status).toBe(400);
+
+    // Non-image extension rejected with 415.
+    const nonImage = await harness.behavior.fetchHttp(
+      "GET",
+      "/media?threadId=thr_img&src=.env",
+    );
+    expect(nonImage.status).toBe(415);
+
+    // Disguised text file with .png extension fails magic-byte check -> 415.
+    const disguised = await harness.behavior.fetchHttp(
+      "GET",
+      "/media?threadId=thr_img&src=mockups/fake.png",
+    );
+    expect(disguised.status).toBe(415);
+  });
+
   it("imports only public SDK surfaces", async () => {
     const scan = await experimental_scanPublicSdkOnly(packageRoot, {
       allow: [

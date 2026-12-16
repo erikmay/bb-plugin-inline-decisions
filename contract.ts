@@ -9,6 +9,7 @@ export const selectionEntrySchema = z
     optionIds: z.array(z.string().min(1).max(128)).max(50),
     optionLabels: z.array(z.string().max(500)).max(50),
     note: z.string().max(4000),
+    thumbnailSrc: z.string().max(2000).optional(),
   })
   .strict();
 

@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-inline-decisions",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Render interactive decision cards inside agent replies and send choices across multiple blocks together.",
   "license": "MIT",
   "author": "Erik May (https://github.com/erikmay)",

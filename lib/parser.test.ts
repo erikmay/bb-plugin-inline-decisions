@@ -32,6 +32,9 @@ Selbst erledigen: [IONOS Domains](https://mein.ionos.de/domains)
         label: "Einzelne behalten",
         description: "sag mir im Kommentar welche, ich archiviere den Rest",
         recommended: false,
+        image: null,
+        pros: [],
+        cons: [],
       },
       {
         id: "opt-1",
@@ -39,6 +42,9 @@ Selbst erledigen: [IONOS Domains](https://mein.ionos.de/domains)
         label: "Alle auslaufen lassen",
         description: "ich archiviere die drei Mails",
         recommended: false,
+        image: null,
+        pros: [],
+        cons: [],
       },
     ]);
   });
@@ -136,6 +142,9 @@ All tests are green.
         label: "Deploy to production",
         description: null,
         recommended: true,
+        image: null,
+        pros: [],
+        cons: [],
       },
       {
         id: "opt-1",
@@ -143,6 +152,9 @@ All tests are green.
         label: "Wait until tomorrow",
         description: null,
         recommended: false,
+        image: null,
+        pros: [],
+        cons: [],
       },
     ]);
   });
@@ -194,5 +206,102 @@ All tests are green.
     expect(parseDecisionsBlock("   \n  ")).toEqual([]);
     expect(parseDecisionsBlock("{ not valid json")).toEqual([]);
     expect(parseDecisionsBlock("x".repeat(70_000))).toEqual([]);
+  });
+
+  it("parses option images (indented, unindented next line, angle brackets, image-only) and heading tags", () => {
+    const input = `
+## A · Hero layout [Due Dec 23] [Optional]
+- (*) A1: Split hero — screenshot right
+  ![Split hero](mockups/hero-split.png "Desktop preview")
+- ( ) A2: Centered minimal
+![Centered minimal](<mockups/hero centered (2).png>)
+- ( ) ![Warm palette](thread-storage:palette.svg)
+`;
+    const [decision] = parseDecisionsBlock(input);
+    expect(decision).toBeDefined();
+    expect(decision!.badge).toBe("A");
+    expect(decision!.title).toBe("Hero layout");
+    expect(decision!.rawTitle).toBe("A · Hero layout");
+    expect(decision!.tags).toEqual([
+      { label: "Due Dec 23", tone: "attention" },
+      { label: "Optional", tone: "neutral" },
+    ]);
+    expect(decision!.options[0]!.image).toEqual({
+      src: "mockups/hero-split.png",
+      alt: "Split hero",
+      title: "Desktop preview",
+    });
+    expect(decision!.options[1]!.image).toEqual({
+      src: "mockups/hero centered (2).png",
+      alt: "Centered minimal",
+      title: null,
+    });
+    expect(decision!.options[2]!.label).toBe("Warm palette");
+    expect(decision!.options[2]!.image).toEqual({
+      src: "thread-storage:palette.svg",
+      alt: "Warm palette",
+      title: null,
+    });
+  });
+
+  it("parses structured + / - trade-offs without misclassifying regular sub-bullets", () => {
+    const withTradeoffs = `
+## State store
+- (*) A: Zustand
+  + Fast drag updates
+  - Adds one dependency
+- ( ) B: Context
+  - Re-renders whole subtree
+`;
+    const [d1] = parseDecisionsBlock(withTradeoffs);
+    expect(d1!.options[0]!.pros).toEqual(["Fast drag updates"]);
+    expect(d1!.options[0]!.cons).toEqual(["Adds one dependency"]);
+    // Sibling option B has `- ` promoted to con because sibling A introduced `+ `.
+    expect(d1!.options[1]!.cons).toEqual(["Re-renders whole subtree"]);
+    expect(d1!.options[1]!.description).toBeNull();
+
+    const regularSubBullets = `
+## Checklist
+- ( ) Run migration
+  - Backup DB first
+  - Apply schema
+- ( ) Skip for now
+`;
+    const [d2] = parseDecisionsBlock(regularSubBullets);
+    expect(d2!.options[0]!.pros).toEqual([]);
+    expect(d2!.options[0]!.cons).toEqual([]);
+    expect(d2!.options[0]!.description).toBe("- Backup DB first\n- Apply schema");
+  });
+
+  it("parses JSON image, tags, pros, and cons fields", () => {
+    const [decision] = parseDecisionsBlock(
+      JSON.stringify({
+        title: "Card style",
+        tags: ["Urgent", "Design"],
+        options: [
+          {
+            code: "V1",
+            label: "Compact",
+            image: { src: "https://example.com/v1.png", alt: "Compact card" },
+            pros: ["Fits more rows"],
+            cons: ["Tighter spacing"],
+            recommended: true,
+          },
+          {
+            code: "V2",
+            label: "Airy",
+            image: "mockups/v2.webp",
+          },
+        ],
+      }),
+    );
+    expect(decision!.tags).toEqual([
+      { label: "Urgent", tone: "attention" },
+      { label: "Design", tone: "neutral" },
+    ]);
+    expect(decision!.options[0]!.image?.src).toBe("https://example.com/v1.png");
+    expect(decision!.options[0]!.pros).toEqual(["Fits more rows"]);
+    expect(decision!.options[0]!.cons).toEqual(["Tighter spacing"]);
+    expect(decision!.options[1]!.image?.src).toBe("mockups/v2.webp");
   });
 });

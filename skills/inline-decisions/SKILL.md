@@ -1,92 +1,79 @@
 ---
 name: inline-decisions
-description: "Render interactive decision cards inline in assistant messages so the user can pick options across one or more blocks and send all answers together."
+description: "Render interactive decision cards inline in assistant messages so the user can pick options across one or more blocks (including side-by-side visual/image variants and pros/cons) and send all answers together."
 ---
 
 # Inline decisions
 
 Use this when the user should make **one or more decisions** directly inside
-your reply without pausing or blocking your turn: inbox or notification triage,
-batch approvals, multi-topic follow-ups, architecture trade-offs, or choosing
-among concrete options.
+your reply without pausing your turn: inbox triage, approvals, architecture
+trade-offs, or visual A/B comparisons.
 
 Write a fenced code block with language `decision` (or `decisions`). You can
-place **multiple separate blocks** interleaved with normal prose, or group
-multiple `##` headings inside one block. The user's picks across every block in
-the reply combine into one clean answer bar above the composer.
+interleave **multiple separate blocks** with prose or group multiple `##`
+headings in one block — selections across every block combine into one bar
+above the composer.
 
-Do not announce or repeat the options in prose right above or below the block —
-the card is already part of your reply.
+## Write fast-to-scan decisions
 
-## Syntax
+- **Do not repeat options in prose** above or below the block — the card is already part of your reply.
+- **Keep labels short (2–5 words):** `Deploy now`, `Split hero`, `Archive email` — put rationale after ` — ` or in `+`/`-` lines, never inside the label.
+- **Offer 2–4 distinct choices:** contrast real alternatives; never add a filler "Other" option (every card has a built-in custom answer / note input).
+- **Keep context tight:** 1–2 short lines above options, or omit it when the heading says enough.
+- **Mark a default with `*`** whenever one option is clearly best; omit `*` on pure preference or visual calls.
+- **Never nest triple backticks (```` ``` ````)** inside a `decision` block — that closes the block early.
+
+## Core syntax
 
 ````markdown
 ```decision
-## B · CHECK24: Cashback receipt rejected
-The uploaded invoice was inside the 14-day withdrawal window.
+## A · Expiring domains [Due Dec 23]
+`maypost.de` expired yesterday (restorable until Dec 23); `pieep.com` expires Jan 15.
 
-- (*) B1: Do nothing — cashback arrives automatically once Telekom confirms; archive the email
-- ( ) B2: Upload a newer invoice — issued after Dec 9 via the link in the email
-```
-````
-
-- **Heading (`## Title`):** optional decision title. A leading short prefix such
-  as `## A · …`, `## B: …`, or `## 1. …` renders as a compact badge.
-- **Context:** any normal Markdown (paragraphs, bullet lists, inline code,
-  links) between the heading and the options renders inside the card.
-- **Single-select options:** `- ( ) Label` for an option, `- (*) Label` for the
-  recommended option.
-- **Multi-select options:** `- [ ] Label` for a checkbox option, `- [*] Label`
-  for a recommended checkbox option.
-- **Short codes (optional):** prefix an option with `A1: ` (or `[A1] `) to show
-  a compact code badge (`A1`, `B2`, etc.).
-- **Option details (optional):** separate a secondary description with ` — `
-  (em dash) or put indented continuation lines beneath the option. Inline links
-  and code work inside option labels and descriptions.
-- **Freeform text only:** omit options and write `___ Placeholder text` to show
-  a text input card.
-- **Built-in custom note / "Other":** every decision card automatically includes
-  an input for a custom answer or a note on top of a chosen option (for example
-  picking `B2` and typing "more polite"), so do not add a filler "Other" option.
-
-## Multi-select and grouped blocks
-
-````markdown
-```decisions
-## A · Which domains should we keep?
-- [*] maypost.de — restore with mailboxes (deadline Dec 23)
-- [ ] maypost.com
-- [ ] nutzerbewertung.ch — expires Jan 13
+- [*] maypost.de — restore with mailboxes
+- [ ] maypost.com — let expire
 - [*] pieep.com — enable Cloudflare auto-renew
 
-## B · Google sign-in on iPhone (Dec 12)
-- (*) B1: That was me — archive the alert
-- ( ) B2: Unknown — [review activity](https://myaccount.google.com/notifications)
+## B · State store [Breaking]
+- (*) B1: Zustand — tiny external store with selectors
+  + Fast drag updates, 1 KB bundle
+  - Adds one dependency
+- ( ) B2: React Context — built-in, zero deps
+  + No extra dependency
+  - Re-renders whole subtree on drag
 ```
 ````
 
-## JSON form (for scripts and automations)
+- **Heading (`## Title`):** optional. Leading `A ·`, `B:`, or `1.` becomes a compact badge; trailing `[Due Dec 23]`, `[Urgent]`, or `[Breaking]` becomes a header tag.
+- **Single-select:** `- ( ) Label` / `- (*) Label` (recommended).
+- **Multi-select:** `- [ ] Label` / `- [*] Label` (recommended).
+- **Short codes (optional):** `A1: Label` shows a compact code badge.
+- **Details & trade-offs (optional):** ` — detail` after the label, or indented `+ pro` / `- con` lines beneath the option. Inline links and `` `code` `` work in labels, details, and trade-offs.
+- **Freeform text only:** omit options and write `___ Placeholder text`.
 
-A `decision` or `decisions` fence whose body starts with `{` or `[` is also
-parsed as JSON:
+## Visual variant comparisons (images & SVGs)
+
+Put `![alt](path-or-url)` indented under each option to compare UI mockups,
+screenshots, diagrams, generated images, or `.svg` files side-by-side:
 
 ````markdown
 ```decision
-{
-  "title": "Deploy release 1.4?",
-  "description": "All checks passed on main.",
-  "multi": false,
-  "options": [
-    { "code": "D1", "label": "Deploy now", "recommended": true },
-    { "code": "D2", "label": "Wait until Monday" }
-  ]
-}
+## Hero layout
+- ( ) A: Split hero — screenshot right, value prop left
+  ![Split hero](mockups/hero-split.png)
+  + Product visible above the fold
+  - Tighter headline width on small screens
+- ( ) B: Centered minimal — headline above screenshot
+  ![Centered minimal](mockups/hero-centered.png)
+  + Strongest headline hierarchy
+  - Screenshot sits lower on 13" screens
 ```
 ````
 
-Arrays of decision objects or `{ "decisions": [...] }` are accepted as well.
+- When **2 or more options have images**, the card automatically widens into a side-by-side visual grid with click-to-zoom lightbox comparison (`←`/`→` flips between variants, `Enter` picks).
+- Supported image sources: workspace-relative paths (`mockups/a.png`), thread storage (`thread-storage:a.png`), absolute host paths (`/path/to/a.png`), or `https://` URLs. Supported formats: `.png`, `.jpg`, `.webp`, `.gif`, `.avif`, `.svg`.
+- For HTML/UI prototypes, save screenshots (or `.svg` files) and reference them with `![alt](path)` rather than embedding HTML inside the block.
 
-## Fallback
+## Automation & fallback
 
-If the plugin is disabled or the reply is read in the CLI (`bb thread log`),
-the fenced Markdown block remains directly readable as plain text.
+Scripts may also put JSON (`{ "title", "tags", "options": [{ "label", "image", "pros", "cons" }] }` or an array) inside a `decision` fence. If the plugin is disabled or viewed in the CLI (`bb thread log`), Markdown blocks remain directly readable as plain text.

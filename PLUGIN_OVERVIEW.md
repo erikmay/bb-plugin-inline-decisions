@@ -1,17 +1,17 @@
-Turns structured decision blocks in assistant replies into interactive choice cards so you can triage, approve, or answer multiple questions asynchronously without pausing the agent's turn.
+Turns structured decision blocks in assistant replies into interactive choice cards so you can compare options, inspect visual variants side-by-side, and answer multiple questions asynchronously without pausing the agent's turn.
 
 ## What you get
 
-- Inline cards inside assistant messages supporting single-select radio options, multi-select checkboxes, Markdown context with links, recommended option badges, and freeform text inputs.
-- Multi-block staging across an entire reply: separate decision blocks interleaved with prose collect into a single bar above the thread composer with clickable jump chips and one-click Fill recommended.
-- Optional notes on top of any chosen option or completely custom freeform answers on every card.
-- Direct send from the staging bar or one-click insertion into the composer draft so you can combine decisions with your own message.
-- Compact answered receipts stored per thread and synced across devices and reloads, with an Edit action to revisit any decision.
-- A bundled agent skill that teaches every provider when and how to emit decision blocks.
+- Inline cards inside assistant messages with radio options, multi-select checkboxes, structured `+`/`-` trade-offs, header tags, Markdown context, right-aligned recommended badges, and freeform inputs.
+- Side-by-side visual variant cards when two or more options include Markdown images, widening into bb's wide-block layout with click-to-zoom lightbox comparison (`←`/`→` flips variants, `Enter` selects).
+- Multi-block staging across a reply in one bar above the thread composer, with one-click `+N recommended`, direct Send, and ⌘/Ctrl-Queue during running turns.
+- Custom answers and notes that commit into selectable option cards on Enter or blur.
+- Compact answered receipts (with thumbnails for visual picks) stored per thread and synced across reloads and devices, with an Edit action to revisit decisions.
+- A bundled agent skill teaching every provider how to write scannable decision cards and visual comparisons.
 
 ## How it works
 
-Agents emit `decision` or `decisions` fenced Markdown blocks using `- ( )` / `- (*)` for single-choice options and `- [ ]` / `- [*]` for multi-choice checkboxes (or JSON for scripts). The frontend renders each block through bb's code fence renderer slot and coordinates selections across blocks in a bar above the composer. Submitting sends a clean Markdown reply and stores each block's answered receipt in the plugin's SQLite database. If the plugin is disabled or viewed in the CLI, the blocks stay readable plain Markdown.
+Agents emit `decision` or `decisions` fenced Markdown blocks using `- ( )`/`- (*)` for single-choice options, `- [ ]`/`- [*]` for checkboxes, indented `+`/`-` lines for trade-offs, and `![alt](path-or-url)` for visual variants (or JSON for scripts). Local images load through the plugin's authenticated media route with path confinement and magic-byte validation. Submitting sends a clean Markdown reply and stores receipts in SQLite. Without the plugin, blocks remain readable plain Markdown.
 
 ## Requirements
 

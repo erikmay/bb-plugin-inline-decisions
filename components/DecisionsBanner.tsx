@@ -54,36 +54,7 @@ export function DecisionsBanner() {
     decisionsStore.getVersion,
   );
 
-  // When decisions were inserted into the composer, mark their blocks answered once sent.
-  useEffect(() => {
-    if (!threadId) return;
-    return composer.onSubmitted(() => {
-      const pending = decisionsStore.consumePendingComposerCommit(threadId);
-      if (!pending || pending.blocks.length === 0) return;
-      const now = new Date().toISOString();
-      decisionsStore.applySubmitted(threadId, pending.blocks, now);
-      void rpc
-        .call("submissions_save", { threadId, blocks: pending.blocks })
-        .catch(() => {});
-    });
-  }, [composer, rpc, threadId]);
-
   const stagedItems = threadId ? decisionsStore.getStagedItems(threadId) : [];
-
-  const insertIntoComposer = useCallback(() => {
-    if (!threadId) return;
-    const current = decisionsStore.getStagedItems(threadId);
-    if (current.length === 0) return;
-    const text = formatDecisionsMessage(current);
-    const grouped = decisionsStore.groupStagedByBlock(threadId, current);
-    if (composer.isEmpty) {
-      composer.replace({ text, mentions: [] });
-    } else {
-      composer.insert(text, { at: "end", block: true });
-    }
-    decisionsStore.setPendingComposerCommit(threadId, grouped);
-    composer.focus();
-  }, [composer, threadId]);
 
   const sendDecisions = useCallback(
     async (mode: "queue-if-active" | "steer-if-supported") => {
@@ -216,17 +187,6 @@ export function DecisionsBanner() {
           className="inline-flex min-h-7 items-center rounded-lg px-2 py-1 text-xs leading-none text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
         >
           Clear
-        </button>
-
-        <button
-          type="button"
-          disabled={sending}
-          title="Put decisions into the composer to edit or add text"
-          onClick={insertIntoComposer}
-          className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium leading-none text-foreground transition-colors hover:bg-accent disabled:opacity-40"
-        >
-          <Icon name="ArrowDown" className="size-3.5 shrink-0" aria-hidden />
-          <span className="hidden sm:inline">Composer</span>
         </button>
 
         <button

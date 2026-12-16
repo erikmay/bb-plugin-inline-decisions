@@ -4,6 +4,17 @@ import type { DecisionItem, DecisionOption } from "./parser";
 export interface DecisionDraft {
   optionIds: string[];
   note: string;
+  /**
+   * Whether `note` is currently active/selected (defaults to true when non-empty).
+   * False when the user keeps a committed custom card around while selecting
+   * another radio option.
+   */
+  customSelected?: boolean;
+  /**
+   * "custom": standalone custom option card (radio in single-select, checkbox in multi-select).
+   * "note": extra note attached alongside a selected preset option.
+   */
+  customKind?: "custom" | "note";
 }
 
 export interface StagedDecisionItem {
@@ -14,12 +25,23 @@ export interface StagedDecisionItem {
   selectedOptions: DecisionOption[];
 }
 
+export function isCustomActive(draft: DecisionDraft | undefined): boolean {
+  if (!draft) return false;
+  return draft.note.trim().length > 0 && draft.customSelected !== false;
+}
+
 export function isDraftPopulated(draft: DecisionDraft | undefined): boolean {
+  if (!draft) return false;
+  return draft.optionIds.length > 0 || isCustomActive(draft);
+}
+
+/** Whether any draft state (even an unselected custom card) should be kept in memory/storage. */
+export function hasDraftData(draft: DecisionDraft | undefined): boolean {
   if (!draft) return false;
   return draft.optionIds.length > 0 || draft.note.trim().length > 0;
 }
 
-/** Format a single chosen option for reply text ("B1 — Nichts tun" or "Deploy now"). */
+/** Format a single chosen option for reply text ("B1: Nichts tun" or "Deploy now"). */
 export function formatOptionChoice(option: DecisionOption): string {
   return option.code ? `${option.code}: ${option.label}` : option.label;
 }
@@ -27,7 +49,7 @@ export function formatOptionChoice(option: DecisionOption): string {
 /** Compact chip label for the staging bar above the composer. */
 export function formatChipLabel(item: StagedDecisionItem): string {
   const prefix = item.decision.badge ?? truncate(item.decision.title, 18);
-  const note = item.draft.note.trim();
+  const activeNote = isCustomActive(item.draft) ? item.draft.note.trim() : "";
 
   let choice: string;
   if (item.selectedOptions.length === 1) {
@@ -37,21 +59,24 @@ export function formatChipLabel(item: StagedDecisionItem): string {
     const codes = item.selectedOptions.map((o) => o.code ?? truncate(o.label, 12));
     choice = codes.length <= 2 ? codes.join(", ") : `${codes.length} selected`;
   } else {
-    choice = truncate(note, 22);
+    choice = truncate(activeNote, 22);
   }
 
   if (!prefix) return choice;
   return `${prefix} · ${choice}`;
 }
 
-/** Format one staged decision's answer value (chosen options + optional note). */
+/** Format one staged decision's answer value (chosen options + optional note/custom). */
 export function formatDecisionAnswer(item: StagedDecisionItem): string {
-  const note = item.draft.note.trim();
+  const activeNote = isCustomActive(item.draft) ? item.draft.note.trim() : "";
   const optionsText = item.selectedOptions.map(formatOptionChoice).join(", ");
-  if (optionsText && note) {
-    return `${optionsText} — ${note}`;
+  if (optionsText && activeNote) {
+    if (item.decision.mode === "multi" && item.draft.customKind === "custom") {
+      return `${optionsText}, ${activeNote}`;
+    }
+    return `${optionsText} — ${activeNote}`;
   }
-  return optionsText || note;
+  return optionsText || activeNote;
 }
 
 /**
@@ -78,13 +103,17 @@ export function formatDecisionsMessage(items: readonly StagedDecisionItem[]): st
 
 /** Convert staged items belonging to one block into the persisted receipt payload. */
 export function toSelectionEntries(items: readonly StagedDecisionItem[]): SelectionEntry[] {
-  return items.map((item) => ({
-    decisionId: item.decision.id,
-    decisionTitle: item.decision.rawTitle || item.decision.title,
-    optionIds: item.selectedOptions.map((o) => o.id),
-    optionLabels: item.selectedOptions.map(formatOptionChoice),
-    note: item.draft.note.trim(),
-  }));
+  return items.map((item) => {
+    const firstImage = item.selectedOptions.find((o) => o.image !== null)?.image ?? null;
+    return {
+      decisionId: item.decision.id,
+      decisionTitle: item.decision.rawTitle || item.decision.title,
+      optionIds: item.selectedOptions.map((o) => o.id),
+      optionLabels: item.selectedOptions.map(formatOptionChoice),
+      note: isCustomActive(item.draft) ? item.draft.note.trim() : "",
+      ...(firstImage ? { thumbnailSrc: firstImage.src } : {}),
+    };
+  });
 }
 
 function truncate(text: string, max: number): string {

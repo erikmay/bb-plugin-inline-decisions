@@ -1,5 +1,7 @@
 import type { SelectionEntry, SubmittedBlock } from "../contract";
 import {
+  hasDraftData,
+  isCustomActive,
   isDraftPopulated,
   toSelectionEntries,
   type DecisionDraft,
@@ -20,10 +22,6 @@ export interface RegisteredBlock {
   orderSeq: number;
 }
 
-export interface PendingComposerCommit {
-  blocks: Array<{ blockKey: string; selections: SelectionEntry[]; replace?: boolean }>;
-}
-
 interface ThreadStoreState {
   blocks: Map<string, RegisteredBlock>;
   /** Keyed by blockKey -> decisionId -> draft */
@@ -34,8 +32,6 @@ interface ThreadStoreState {
   submissionsGeneration: number;
   /** Submitted blocks temporarily unlocked by the user for editing. */
   editingBlocks: Set<string>;
-  /** Blocks inserted into the composer draft awaiting composer.onSubmitted. */
-  pendingComposerCommit: PendingComposerCommit | null;
 }
 
 const EMPTY_SUBMISSIONS = new Map<string, SubmittedBlock>();
@@ -96,7 +92,6 @@ class DecisionsStore {
         submissions: new Map(),
         submissionsGeneration: 0,
         editingBlocks: new Set(),
-        pendingComposerCommit: null,
       };
       this.threads.set(threadId, state);
     }
@@ -129,8 +124,20 @@ class DecisionsStore {
             ? rec.optionIds.filter((v): v is string => typeof v === "string")
             : [];
           const note = typeof rec.note === "string" ? rec.note : "";
-          if (optionIds.length > 0 || note.trim().length > 0) {
-            blockMap.set(decisionId, { optionIds, note });
+          const customSelected =
+            typeof rec.customSelected === "boolean" ? rec.customSelected : undefined;
+          const customKind =
+            rec.customKind === "custom" || rec.customKind === "note"
+              ? rec.customKind
+              : undefined;
+          const draft: DecisionDraft = {
+            optionIds,
+            note,
+            ...(customSelected !== undefined ? { customSelected } : {}),
+            ...(customKind !== undefined ? { customKind } : {}),
+          };
+          if (hasDraftData(draft)) {
+            blockMap.set(decisionId, draft);
           }
         }
         if (blockMap.size > 0) drafts.set(blockKey, blockMap);
@@ -148,7 +155,7 @@ class DecisionsStore {
       for (const [blockKey, blockMap] of state.drafts) {
         const entries: Record<string, DecisionDraft> = {};
         for (const [decisionId, draft] of blockMap) {
-          if (isDraftPopulated(draft)) entries[decisionId] = draft;
+          if (hasDraftData(draft)) entries[decisionId] = draft;
         }
         if (Object.keys(entries).length > 0) serialized[blockKey] = entries;
       }
@@ -235,6 +242,12 @@ class DecisionsStore {
         blockMap.set(entry.decisionId, {
           optionIds: [...entry.optionIds],
           note: entry.note,
+          ...(entry.note.trim().length > 0
+            ? {
+                customSelected: true,
+                customKind: entry.optionIds.length > 0 ? "note" : "custom",
+              }
+            : {}),
         });
       }
       if (blockMap.size > 0) {
@@ -277,6 +290,7 @@ class DecisionsStore {
     }
     const prev = blockMap.get(decision.id) ?? { optionIds: [], note: "" };
     let nextOptionIds: string[];
+    let nextCustomSelected = prev.customSelected;
     if (decision.mode === "multi") {
       nextOptionIds = prev.optionIds.includes(optionId)
         ? prev.optionIds.filter((id) => id !== optionId)
@@ -284,9 +298,19 @@ class DecisionsStore {
     } else {
       // Single-select: clicking the selected option again deselects it.
       nextOptionIds = prev.optionIds.includes(optionId) ? [] : [optionId];
+      // Selecting a preset radio option deselects a standalone custom radio card
+      // (keeping its text intact so the user can switch back with one click).
+      if (nextOptionIds.length > 0 && prev.customKind === "custom" && prev.note.trim().length > 0) {
+        nextCustomSelected = false;
+      }
     }
-    const next: DecisionDraft = { optionIds: nextOptionIds, note: prev.note };
-    if (isDraftPopulated(next)) {
+    const next: DecisionDraft = {
+      optionIds: nextOptionIds,
+      note: prev.note,
+      ...(nextCustomSelected !== undefined ? { customSelected: nextCustomSelected } : {}),
+      ...(prev.customKind !== undefined ? { customKind: prev.customKind } : {}),
+    };
+    if (hasDraftData(next)) {
       blockMap.set(decision.id, next);
     } else {
       blockMap.delete(decision.id);
@@ -296,7 +320,42 @@ class DecisionsStore {
     this.notify();
   }
 
-  setNote(threadId: string, blockKey: string, decisionId: string, note: string) {
+  /** Toggle selection of a committed custom option card (radio or checkbox). */
+  toggleCustomOption(
+    threadId: string,
+    blockKey: string,
+    decision: DecisionItem,
+  ) {
+    const state = this.threads.get(threadId);
+    const blockMap = state?.drafts.get(blockKey);
+    const prev = blockMap?.get(decision.id);
+    if (!state || !blockMap || !prev || prev.note.trim().length === 0) return;
+
+    const currentlyActive = isCustomActive(prev);
+    const nextSelected = !currentlyActive;
+    const nextOptionIds =
+      decision.mode === "single" && nextSelected && prev.customKind !== "note"
+        ? []
+        : prev.optionIds;
+
+    const next: DecisionDraft = {
+      optionIds: nextOptionIds,
+      note: prev.note,
+      customSelected: nextSelected,
+      customKind: prev.customKind ?? (nextOptionIds.length > 0 ? "note" : "custom"),
+    };
+    blockMap.set(decision.id, next);
+    this.persistDrafts(threadId, state);
+    this.notify();
+  }
+
+  setNote(
+    threadId: string,
+    blockKey: string,
+    decisionId: string,
+    note: string,
+    options?: { kind?: "custom" | "note"; clearPresets?: boolean },
+  ) {
     const state = this.ensureThread(threadId);
     let blockMap = state.drafts.get(blockKey);
     if (!blockMap) {
@@ -304,8 +363,26 @@ class DecisionsStore {
       state.drafts.set(blockKey, blockMap);
     }
     const prev = blockMap.get(decisionId) ?? { optionIds: [], note: "" };
-    const next: DecisionDraft = { optionIds: prev.optionIds, note };
-    if (isDraftPopulated(next)) {
+    const trimmed = note.trim();
+    const nextOptionIds = options?.clearPresets ? [] : prev.optionIds;
+
+    let next: DecisionDraft;
+    if (trimmed.length === 0) {
+      next = { optionIds: nextOptionIds, note: "" };
+    } else {
+      const kind =
+        options?.kind ??
+        prev.customKind ??
+        (nextOptionIds.length > 0 ? "note" : "custom");
+      next = {
+        optionIds: nextOptionIds,
+        note,
+        customSelected: true,
+        customKind: kind,
+      };
+    }
+
+    if (hasDraftData(next)) {
       blockMap.set(decisionId, next);
     } else {
       blockMap.delete(decisionId);
@@ -313,6 +390,10 @@ class DecisionsStore {
     }
     this.persistDrafts(threadId, state);
     this.notify();
+  }
+
+  clearCustom(threadId: string, blockKey: string, decisionId: string) {
+    this.setNote(threadId, blockKey, decisionId, "");
   }
 
   clearDecisionDraft(threadId: string, blockKey: string, decisionId: string) {
@@ -414,31 +495,8 @@ class DecisionsStore {
       state.editingBlocks.delete(block.blockKey);
     }
     state.submissionsGeneration++;
-    state.pendingComposerCommit = null;
     this.persistDrafts(threadId, state);
     this.notify();
-  }
-
-  setPendingComposerCommit(
-    threadId: string,
-    blocks: Array<{ blockKey: string; selections: SelectionEntry[]; replace?: boolean }>,
-  ) {
-    const state = this.ensureThread(threadId);
-    state.pendingComposerCommit = { blocks };
-    for (const block of blocks) {
-      state.drafts.delete(block.blockKey);
-      state.editingBlocks.delete(block.blockKey);
-    }
-    this.persistDrafts(threadId, state);
-    this.notify();
-  }
-
-  consumePendingComposerCommit(threadId: string): PendingComposerCommit | null {
-    const state = this.threads.get(threadId);
-    if (!state || !state.pendingComposerCommit) return null;
-    const pending = state.pendingComposerCommit;
-    state.pendingComposerCommit = null;
-    return pending;
   }
 
   /** Sort registered blocks in exact visual top-to-bottom DOM order. */
@@ -476,7 +534,7 @@ class DecisionsStore {
         const selectedOptions = decision.options.filter((opt) =>
           draft!.optionIds.includes(opt.id),
         );
-        if (selectedOptions.length === 0 && draft!.note.trim().length === 0) continue;
+        if (selectedOptions.length === 0 && !isCustomActive(draft)) continue;
         items.push({
           blockKey: block.blockKey,
           messageId: block.messageId,

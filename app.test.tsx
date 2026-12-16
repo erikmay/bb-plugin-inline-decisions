@@ -124,8 +124,9 @@ describe("decisions frontend", () => {
     // Banner stays hidden until the user selects something.
     expect(banner.queryByRole("region", { name: "Staged decisions" })).toBeNull();
 
-    // Pick A1 and add a custom note.
+    // Pick A1 and expand the compact note trigger to add a custom note.
     fireEvent.click(slotA.getByText("Keep selected"));
+    fireEvent.click(slotA.getByRole("button", { name: "Add note…" }));
     const noteInput = slotA.getByLabelText("Note or custom answer for Expiring domains");
     fireEvent.change(noteInput, { target: { value: "maypost.de and pieep.com" } });
 
@@ -174,46 +175,6 @@ describe("decisions frontend", () => {
     fireEvent.click(within(slotA.container).getByRole("button", { name: "Edit" }));
     expect(within(slotA.container).getByText("Editing decision")).toBeTruthy();
     expect(banner.getByText("1 decision")).toBeTruthy();
-  });
-
-  it("inserts formatted decisions into composer draft (preserving existing draft text)", async () => {
-    const app = await loadPluginApp(() => import("./app"));
-    const fenceReg = app.codeFenceRenderers[0]!;
-    const bannerReg = app.composerCustomizations[0]!.banners[0]!;
-
-    const options = {
-      pluginId: "inline-decisions",
-      context: { projectId: "proj_1", threadId: THREAD_ID },
-      composer: { text: "Please also archive newsletters." },
-      rpc: {
-        submissions_list: () => ({ submissions: {} }),
-      },
-    };
-
-    const slot = renderSlot(
-      fenceReg,
-      {
-        code: BLOCK_B,
-        language: "decision",
-        status: "closed",
-        index: 0,
-        message: MESSAGE,
-        Original: OriginalStub,
-      },
-      options,
-    );
-    const banner = renderSlot(bannerReg, {}, options);
-
-    fireEvent.click(slot.getByText("Do nothing"));
-    fireEvent.click(banner.getByRole("button", { name: "Composer" }));
-
-    expect(banner.inspection.composer.text).toContain("Please also archive newsletters.");
-    expect(banner.inspection.composer.text).toContain(
-      "**B · Cashback receipt rejected:** B1: Do nothing",
-    );
-    expect(banner.inspection.composer.focusCount).toBeGreaterThan(0);
-    // Pending commit is queued until composer submits.
-    expect(decisionsStore.consumePendingComposerCommit(THREAD_ID)?.blocks).toHaveLength(1);
   });
 
   it("supports multi-select checkboxes and Pick recommended inside a grouped block", async () => {
@@ -394,14 +355,14 @@ describe("decisions frontend", () => {
     fireEvent.click(slotA.getByText("Keep selected"));
     fireEvent.click(slotB.getByText("Do nothing"));
 
-    // Default while running shows "Send 2" (only one "Composer" button).
-    expect(banner.getAllByRole("button", { name: "Composer" })).toHaveLength(1);
+    // Default while running shows "Send 2" and no Composer button.
+    expect(banner.queryByRole("button", { name: "Composer" })).toBeNull();
     expect(banner.getByRole("button", { name: "Send 2" })).toBeTruthy();
 
     // Holding modifier switches primary button to "Queue 2" and queues after the running turn.
     fireEvent.keyDown(window, { key: "Control", ctrlKey: true, metaKey: true });
     const queueBtn = banner.getByRole("button", { name: "Queue 2" });
-    expect(banner.getAllByRole("button", { name: "Composer" })).toHaveLength(1);
+    expect(banner.queryByRole("button", { name: "Composer" })).toBeNull();
 
     fireEvent.click(queueBtn, { ctrlKey: true, metaKey: true });
 
@@ -411,5 +372,134 @@ describe("decisions frontend", () => {
     expect(sentPayloads[0]?.mode).toBe("queue-if-active");
 
     fireEvent.keyUp(window, { key: "Control", ctrlKey: false, metaKey: false });
+  });
+
+  it("commits custom input into a selected option card on Enter or blur and allows toggling, switching, editing, and removing", async () => {
+    const app = await loadPluginApp(() => import("./app"));
+    const fenceReg = app.codeFenceRenderers[0]!;
+    const bannerReg = app.composerCustomizations[0]!.banners[0]!;
+
+    const options = {
+      pluginId: "inline-decisions",
+      context: { projectId: "proj_1", threadId: THREAD_ID },
+      rpc: { submissions_list: () => ({ submissions: {} }) },
+    };
+
+    const slot = renderSlot(
+      fenceReg,
+      {
+        code: BLOCK_A,
+        language: "decision",
+        status: "closed",
+        index: 0,
+        message: MESSAGE,
+        Original: OriginalStub,
+      },
+      options,
+    );
+    const banner = renderSlot(bannerReg, {}, options);
+
+    fireEvent.click(slot.getByRole("button", { name: "Add custom answer…" }));
+    const textarea = slot.getByLabelText("Note or custom answer for Expiring domains");
+    fireEvent.focus(textarea);
+    fireEvent.change(textarea, { target: { value: "  Keep only acme.dev for now  " } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    // Commits into a selected radio option card with trimmed text.
+    const customCard = slot.container.querySelector("[data-custom-option-card]") as HTMLElement;
+    expect(customCard).toBeTruthy();
+    expect(customCard.getAttribute("aria-checked")).toBe("true");
+    expect(customCard.textContent).toContain("Custom");
+    expect(customCard.textContent).toContain("Keep only acme.dev for now");
+    expect(banner.getByText("1 decision")).toBeTruthy();
+
+    // Switching to preset A2 deselects the custom card without losing its text.
+    fireEvent.click(slot.getByText("Let all expire"));
+    expect(customCard.getAttribute("aria-checked")).toBe("false");
+    expect(decisionsStore.getStagedItems(THREAD_ID)[0]!.selectedOptions[0]!.code).toBe("A2");
+
+    // Clicking the custom card selects it again and deselects A2.
+    fireEvent.click(customCard);
+    expect(customCard.getAttribute("aria-checked")).toBe("true");
+    expect(decisionsStore.getStagedItems(THREAD_ID)[0]!.selectedOptions).toEqual([]);
+    expect(decisionsStore.getStagedItems(THREAD_ID)[0]!.draft.note).toBe(
+      "Keep only acme.dev for now",
+    );
+
+    // Clicking Edit re-opens the textarea; blurring commits the updated text back to a card.
+    fireEvent.click(slot.getByRole("button", { name: "Edit custom answer" }));
+    const edited = slot.getByLabelText("Note or custom answer for Expiring domains");
+    fireEvent.change(edited, { target: { value: "Transfer all to Cloudflare" } });
+    fireEvent.blur(edited);
+
+    const updatedCard = slot.container.querySelector("[data-custom-option-card]") as HTMLElement;
+    expect(updatedCard.getAttribute("aria-checked")).toBe("true");
+    expect(updatedCard.textContent).toContain("Transfer all to Cloudflare");
+
+    // Removing deletes the custom card and restores the compact trigger button.
+    fireEvent.click(slot.getByRole("button", { name: "Remove custom answer" }));
+    expect(slot.container.querySelector("[data-custom-option-card]")).toBeNull();
+    expect(slot.getByRole("button", { name: "Add custom answer…" })).toBeTruthy();
+    expect(banner.queryByRole("region", { name: "Staged decisions" })).toBeNull();
+  });
+
+  it("renders side-by-side visual cards with trade-offs, header tags, and Lightbox Enter selection", async () => {
+    const app = await loadPluginApp(() => import("./app"));
+    const fenceReg = app.codeFenceRenderers[0]!;
+    const bannerReg = app.composerCustomizations[0]!.banners[0]!;
+
+    const visualBlock = `## A · Hero layout [Due Dec 23]
+- (*) A1: Split hero — value prop left, screenshot right
+  ![Split hero](mockups/hero-split.png)
+  + Product visible above the fold
+  - Tighter headline width
+- ( ) A2: Centered minimal — large headline above shot
+  ![Centered minimal](https://example.com/hero-centered.png)
+  + Strongest headline hierarchy
+  - Screenshot sits lower`;
+
+    const options = {
+      pluginId: "inline-decisions",
+      context: { projectId: "proj_1", threadId: THREAD_ID },
+      rpc: { submissions_list: () => ({ submissions: {} }) },
+    };
+
+    const slot = renderSlot(
+      fenceReg,
+      {
+        code: visualBlock,
+        language: "decision",
+        status: "closed",
+        index: 0,
+        message: MESSAGE,
+        Original: OriginalStub,
+      },
+      options,
+    );
+    const banner = renderSlot(bannerReg, {}, options);
+
+    // Header tag and trade-offs render cleanly.
+    expect(slot.getByText("Due Dec 23")).toBeTruthy();
+    expect(slot.getByText("Product visible above the fold")).toBeTruthy();
+    expect(slot.getByText("Tighter headline width")).toBeTruthy();
+
+    // Two visual option cards render with resolved media URLs (local proxy + remote https).
+    const cards = slot.container.querySelectorAll("[data-visual-option-card]");
+    expect(cards).toHaveLength(2);
+    const imgs = slot.container.querySelectorAll("img");
+    expect(imgs[0]!.getAttribute("src")).toBe(
+      `/api/v1/plugins/inline-decisions/http/media?threadId=${THREAD_ID}&src=mockups%2Fhero-split.png`,
+    );
+    expect(imgs[1]!.getAttribute("src")).toBe("https://example.com/hero-centered.png");
+
+    // Clicking the image zoom button opens Lightbox without toggling selection.
+    fireEvent.click(slot.getByRole("button", { name: "Inspect Split hero" }));
+    expect(decisionsStore.getStagedItems(THREAD_ID)).toEqual([]);
+
+    // Pressing Enter inside the Lightbox selects the viewed variant and closes it.
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(decisionsStore.getStagedItems(THREAD_ID)).toHaveLength(1);
+    expect(decisionsStore.getStagedItems(THREAD_ID)[0]!.selectedOptions[0]!.code).toBe("A1");
+    expect(banner.getByText("1 decision")).toBeTruthy();
   });
 });

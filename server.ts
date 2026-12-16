@@ -10,6 +10,7 @@ import {
   type SelectionEntry,
   type SubmittedBlock,
 } from "./contract";
+import { createMediaRouteHandler } from "./lib/media-server";
 import { z } from "zod";
 
 const selectionsArraySchema = z.array(selectionEntrySchema);
@@ -148,6 +149,8 @@ export default async function plugin(bb: BbPluginApi) {
       return { removed: result.changes > 0 };
     },
   });
+
+  bb.http.route("GET", "/media", createMediaRouteHandler(bb), { auth: "local" });
 
   bb.events.on("thread.deleted", ({ thread }) => {
     try {
